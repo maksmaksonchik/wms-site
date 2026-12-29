@@ -5,6 +5,11 @@
   },
   "options": {},
   "attributes": {
+    "school": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::school.school"
+    },
     "generalHeading": {
       "type": "string",
       "required": true

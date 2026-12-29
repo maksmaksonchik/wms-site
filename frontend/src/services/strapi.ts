@@ -132,9 +132,15 @@ export class Strapi {
     });
   }
 
-  async getSponsors(): Promise<SponsorsData> {
-    const data = await this.getData(this.slugs.sponsors,{
-      query: { "pagination[pageSize]": 100 },
+  /** Спонсоры указанной школы, без schoolDocumentId — все */
+  async getSponsors(schoolDocumentId?: string): Promise<SponsorsData> {
+    const data = await this.getData(this.slugs.sponsors, {
+      query: {
+        "pagination[pageSize]": 100,
+        ...(schoolDocumentId && {
+          "filters[schools][documentId][$eq]": schoolDocumentId,
+        }),
+      },
     });
 
     const result: SponsorsData = {

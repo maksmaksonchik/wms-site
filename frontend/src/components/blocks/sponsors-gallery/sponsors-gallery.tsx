@@ -6,6 +6,7 @@ import LogoCard from "./logo-card";
 import PersonCard from "./person-card";
 
 const SponsorsGallery = async ({
+  school,
   generalHeading,
   goldHeading,
   silverHeading,
@@ -13,7 +14,7 @@ const SponsorsGallery = async ({
   personalHeading,
 }: SponsorsGalleryProps) => {
   const { general, gold, silver, bronze, personal } =
-    await strapi.getSponsors();
+    await strapi.getSponsors(school?.documentId);
 
   return (
     <>

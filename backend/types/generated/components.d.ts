@@ -142,6 +142,7 @@ export interface BlocksSponsorsGallery extends Struct.ComponentSchema {
     generalHeading: Schema.Attribute.String & Schema.Attribute.Required;
     goldHeading: Schema.Attribute.String & Schema.Attribute.Required;
     personalHeading: Schema.Attribute.String & Schema.Attribute.Required;
+    school: Schema.Attribute.Relation<'oneToOne', 'api::school.school'>;
     silverHeading: Schema.Attribute.String & Schema.Attribute.Required;
   };
 }

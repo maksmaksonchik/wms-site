@@ -51,7 +51,13 @@ const populate = {
 
           "blocks.school-is-gallery": true,
 
-          "blocks.sponsors-gallery": true,
+          "blocks.sponsors-gallery": {
+            populate: {
+              school: {
+                fields: ["documentId"],
+              },
+            },
+          },
 
           "blocks.info": true,
         },
