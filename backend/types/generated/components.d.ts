@@ -204,6 +204,21 @@ export interface SharedLink extends Struct.ComponentSchema {
   };
 }
 
+export interface SharedSponsorLevel extends Struct.ComponentSchema {
+  collectionName: 'components_shared_sponsor_levels';
+  info: {
+    description: '\u0423\u0440\u043E\u0432\u0435\u043D\u044C \u0441\u043F\u043E\u043D\u0441\u043E\u0440\u0430 \u0432 \u043A\u043E\u043D\u043A\u0440\u0435\u0442\u043D\u043E\u0439 \u0448\u043A\u043E\u043B\u0435';
+    displayName: 'Sponsor Level';
+  };
+  attributes: {
+    level: Schema.Attribute.Enumeration<
+      ['general', 'gold', 'silver', 'bronze']
+    > &
+      Schema.Attribute.Required;
+    school: Schema.Attribute.Relation<'oneToOne', 'api::school.school'>;
+  };
+}
+
 export interface SharedThemedImage extends Struct.ComponentSchema {
   collectionName: 'components_shared_themed_images';
   info: {
@@ -234,6 +249,7 @@ declare module '@strapi/strapi' {
       'layout.hero': LayoutHero;
       'shared.accordion-item': SharedAccordionItem;
       'shared.link': SharedLink;
+      'shared.sponsor-level': SharedSponsorLevel;
       'shared.themed-image': SharedThemedImage;
     }
   }
