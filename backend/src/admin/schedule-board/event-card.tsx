@@ -2,28 +2,25 @@ import * as React from "react";
 import { Box, Flex, IconButton, Typography } from "@strapi/design-system";
 import { Drag, Pencil, Trash } from "@strapi/icons";
 import { styled } from "styled-components";
-import type {
-  BoardEvent,
-  BoardSpeaker,
-  EventInput,
-} from "../../schedule-board/types";
+import type { BoardEvent, EventInput } from "../../schedule-board/types";
 import { isNight, parseTime } from "./utils";
 
 /** saved — записано, cancelled — вернуть как было, failed — оставить введённое */
 export type SaveResult = "saved" | "cancelled" | "failed";
 
-type Values = { start: string; end: string; title: string; speaker: string };
+/** Поля, которые правятся прямо на карточке */
+export type CardValues = { start: string; end: string; title: string };
 
 type Props = {
   /** Без события карточка создаёт новое */
   event?: BoardEvent;
-  defaults?: Pick<Values, "start" | "end">;
-  speakers: BoardSpeaker[];
+  defaults?: Pick<CardValues, "start" | "end">;
   onSave: (data: EventInput) => Promise<SaveResult>;
   /** Новая карточка больше не нужна */
   onDiscard?: () => void;
   onInvalidTime: () => void;
-  onOpen?: () => void;
+  /** Открыть все поля. Несохранённое с карточки переходит в форму */
+  onOpen: (values: CardValues) => void;
   onRemove?: () => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;
@@ -92,20 +89,17 @@ const Title = styled.textarea`
   }
 `;
 
-const Select = styled.select`
+const Speaker = styled.button`
   ${field}
-  width: 100%;
+  display: block;
+  max-width: 100%;
   font-size: 1.2rem;
-  margin-left: -4px;
-  text-overflow: ellipsis;
+  text-align: left;
+  cursor: pointer;
   color: ${({ theme }) => theme.colors.neutral600};
   &:hover,
   &:focus {
     background: ${({ theme }) => theme.colors.neutral100};
-  }
-  option {
-    color: ${({ theme }) => theme.colors.neutral800};
-    background: ${({ theme }) => theme.colors.neutral0};
   }
 `;
 
@@ -127,7 +121,6 @@ const Mark = ({ title, children }: { title: string; children: string }) => (
 export const EventCard = ({
   event,
   defaults,
-  speakers,
   onSave,
   onDiscard,
   onInvalidTime,
@@ -136,11 +129,10 @@ export const EventCard = ({
   onDragStart,
   onDragEnd,
 }: Props) => {
-  const initial: Values = {
+  const initial: CardValues = {
     start: event?.start ?? defaults?.start ?? "",
     end: event?.end ?? defaults?.end ?? "",
     title: event?.title ?? "",
-    speaker: event?.speaker?.documentId ?? "",
   };
   const [values, setValues] = React.useState(initial);
   const cardRef = React.useRef<HTMLDivElement>(null);
@@ -162,7 +154,7 @@ export const EventCard = ({
     if (!event) titleRef.current?.focus();
   }, [event]);
 
-  const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }));
+  const set = (patch: Partial<CardValues>) => setValues((v) => ({ ...v, ...patch }));
 
   const reset = () => (event ? setValues(initial) : onDiscard?.());
 
@@ -188,7 +180,6 @@ export const EventCard = ({
       data.isAfterMidnight = isNight(start);
     }
     if (!event || end !== initial.end) data.end = end;
-    if (values.speaker !== initial.speaker) data.speaker = values.speaker || null;
 
     set({ title, start, end });
     if (Object.keys(data).length === 0) return;
@@ -197,6 +188,13 @@ export const EventCard = ({
     const result = await onSave(data);
     isSaving.current = false;
     if (result === "cancelled") reset();
+  };
+
+  const open = () => {
+    // Дальше правку ведёт форма, карточка сама сохранять её уже не должна
+    if (event) reset();
+    else isSaving.current = true;
+    onOpen(values);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -239,31 +237,38 @@ export const EventCard = ({
           />
         </Flex>
 
-        {event && (
-          <Flex gap={1} className="on-hover">
-            <IconButton size="XS" variant="ghost" label="Все поля" onClick={onOpen}>
-              <Pencil />
-            </IconButton>
-            <IconButton size="XS" variant="ghost" label="Удалить" onClick={onRemove}>
-              <Trash />
-            </IconButton>
-            <Handle
-              draggable
-              title="Перетащить в другой день"
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", values.title);
-                if (cardRef.current) {
-                  e.dataTransfer.setDragImage(cardRef.current, 20, 20);
-                }
-                onDragStart?.();
-              }}
-              onDragEnd={onDragEnd}
-            >
-              <Drag />
-            </Handle>
-          </Flex>
-        )}
+        <Flex gap={1} className={event && "on-hover"}>
+          <IconButton size="XS" variant="ghost" label="Все поля" onClick={open}>
+            <Pencil />
+          </IconButton>
+          {event && (
+            <>
+              <IconButton
+                size="XS"
+                variant="ghost"
+                label="Удалить"
+                onClick={onRemove}
+              >
+                <Trash />
+              </IconButton>
+              <Handle
+                draggable
+                title="Перетащить в другой день"
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", values.title);
+                  if (cardRef.current) {
+                    e.dataTransfer.setDragImage(cardRef.current, 20, 20);
+                  }
+                  onDragStart?.();
+                }}
+                onDragEnd={onDragEnd}
+              >
+                <Drag />
+              </Handle>
+            </>
+          )}
+        </Flex>
       </Flex>
 
       <Title
@@ -275,19 +280,11 @@ export const EventCard = ({
         onChange={(e) => set({ title: e.target.value.replace(/\n/g, " ") })}
       />
 
-      <Select
-        aria-label="Спикер"
-        className={values.speaker ? undefined : "on-hover"}
-        value={values.speaker}
-        onChange={(e) => set({ speaker: e.target.value })}
-      >
-        <option value="">Без спикера</option>
-        {speakers.map((s) => (
-          <option key={s.documentId} value={s.documentId}>
-            {s.name}
-          </option>
-        ))}
-      </Select>
+      {event?.speaker && (
+        <Speaker type="button" title="Все поля" onClick={open}>
+          {event.speaker.name}
+        </Speaker>
+      )}
 
       {event && (
         <Flex gap={2} paddingLeft={1} wrap="wrap">
