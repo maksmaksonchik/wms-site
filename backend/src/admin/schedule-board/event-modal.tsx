@@ -21,7 +21,7 @@ import type {
   BoardSpeaker,
   EventInput,
 } from "../../schedule-board/types";
-import type { SaveResult } from "./event-card";
+import type { CardValues, SaveResult } from "./event-card";
 import { isNight, parseTime } from "./utils";
 
 type MediaLibraryProps = {
@@ -37,11 +37,16 @@ type CreateSpeaker = (
 ) => Promise<BoardSpeaker | null>;
 
 type Props = {
+  /** У нового события пустой documentId */
   event: BoardEvent;
+  /** Что уже ввели на карточке */
+  draft: CardValues;
   days: BoardDay[];
   dayLabel: (day: BoardDay) => string;
   speakers: BoardSpeaker[];
   onCreateSpeaker: CreateSpeaker;
+  /** null — не загрузилось */
+  onUploadImage: (file: File) => Promise<BoardImage | null>;
   onSave: (data: EventInput, dayIds?: string[]) => Promise<SaveResult>;
   onRemove: () => void;
   onClose: () => void;
@@ -127,7 +132,10 @@ const SpeakerField = ({
       <Field.Root>
         <Field.Label>Спикер</Field.Label>
         <Combobox
-          placeholder="Без спикера"
+          placeholder="Без спикера — начните вводить имя"
+          // Ищем по любой части имени, а не только с начала строки
+          autocomplete={{ type: "list", filter: "contains" }}
+          noOptionsMessage={() => "Никого не нашлось"}
           value={value}
           onChange={(id?: string) => onChange(id ?? "")}
           onClear={() => onChange("")}
@@ -151,19 +159,23 @@ const SpeakerField = ({
 /** Все поля события */
 export const EventModal = ({
   event,
+  draft,
   days,
   dayLabel,
   speakers,
   onCreateSpeaker,
+  onUploadImage,
   onSave,
   onRemove,
   onClose,
 }: Props) => {
+  const draftStart = parseTime(draft.start);
   const [values, setValues] = React.useState({
-    title: event.title,
-    start: event.start,
-    end: event.end,
-    isAfterMidnight: event.isAfterMidnight,
+    ...draft,
+    isAfterMidnight:
+      draftStart && draftStart !== event.start
+        ? isNight(draftStart)
+        : event.isAfterMidnight,
     isLecture: event.isLecture,
     description: event.description ?? "",
     speaker: event.speaker?.documentId ?? "",
@@ -172,6 +184,8 @@ export const EventModal = ({
   const [dayIds, setDayIds] = React.useState(event.dayIds);
   const [isPickingImage, setIsPickingImage] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const MediaLibrary = useStrapiApp(
     "ScheduleBoard",
@@ -214,6 +228,15 @@ export const EventModal = ({
     if (result === "saved") onClose();
   };
 
+  const upload = async (file?: File) => {
+    if (!file) return;
+
+    setIsUploading(true);
+    const uploaded = await onUploadImage(file);
+    setIsUploading(false);
+    if (uploaded) setImage(uploaded);
+  };
+
   // Окно медиатеки открывается вместо формы: два модальных окна сразу делят фокус
   if (isPickingImage && MediaLibrary) {
     return (
@@ -236,7 +259,9 @@ export const EventModal = ({
         onInteractOutside={(e) => isDirty && e.preventDefault()}
       >
         <Modal.Header closeLabel="Закрыть">
-          <Modal.Title>Событие</Modal.Title>
+          <Modal.Title>
+            {event.documentId ? "Событие" : "Новое событие"}
+          </Modal.Title>
         </Modal.Header>
         <Modal.Body>
           <Flex direction="column" alignItems="stretch" gap={4}>
@@ -332,17 +357,42 @@ export const EventModal = ({
                   maxWidth="100%"
                 />
               )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                aria-label="Файл картинки"
+                hidden
+                onChange={(e) => {
+                  upload(e.target.files?.[0]);
+                  // Чтобы тот же файл можно было выбрать ещё раз
+                  e.target.value = "";
+                }}
+              />
               <Flex gap={2}>
+                <Button
+                  variant="secondary"
+                  size="S"
+                  loading={isUploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Загрузить с компьютера
+                </Button>
                 <Button
                   variant="tertiary"
                   size="S"
-                  disabled={!MediaLibrary}
+                  disabled={!MediaLibrary || isUploading}
                   onClick={() => setIsPickingImage(true)}
                 >
-                  {image ? "Заменить" : "Выбрать"}
+                  Выбрать из медиатеки
                 </Button>
                 {image && (
-                  <Button variant="tertiary" size="S" onClick={() => setImage(null)}>
+                  <Button
+                    variant="tertiary"
+                    size="S"
+                    disabled={isUploading}
+                    onClick={() => setImage(null)}
+                  >
                     Убрать
                   </Button>
                 )}
@@ -379,10 +429,20 @@ export const EventModal = ({
           </Flex>
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="danger-light" onClick={onRemove}>
-            Удалить
-          </Button>
-          <Button onClick={save} disabled={!isValid} loading={isSaving}>
+          {event.documentId ? (
+            <Button variant="danger-light" onClick={onRemove}>
+              Удалить
+            </Button>
+          ) : (
+            <Button variant="tertiary" onClick={onClose}>
+              Отмена
+            </Button>
+          )}
+          <Button
+            onClick={save}
+            disabled={!isValid || isUploading}
+            loading={isSaving}
+          >
             Сохранить
           </Button>
         </Modal.Footer>

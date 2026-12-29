@@ -23,6 +23,7 @@ import type {
   Board,
   BoardDay,
   BoardEvent,
+  BoardImage,
   BoardSpeaker,
   EventInput,
   ScheduleListItem,
@@ -34,11 +35,13 @@ import {
   type Question,
   QuestionDialog,
 } from "./dialogs";
-import { EventCard, type SaveResult } from "./event-card";
+import { type CardValues, EventCard, type SaveResult } from "./event-card";
 import { EventModal } from "./event-modal";
 import { addHour, formatDate, nextDate, PERMISSIONS } from "./utils";
 
 const API = "/admin/schedule-board";
+/** Папка в корне медиатеки, куда загружаются картинки событий */
+const IMAGES_FOLDER = "lectures";
 
 const Columns = styled(Flex)`
   overflow-x: auto;
@@ -69,6 +72,21 @@ const DateInput = styled.input`
 
 type Dragged = { event: BoardEvent; dayId: string };
 
+/** Пустое событие для формы: всё введённое в ней считается изменением */
+const blankEvent = (dayId: string): BoardEvent => ({
+  documentId: "",
+  title: "",
+  start: "",
+  end: "",
+  isAfterMidnight: false,
+  isLecture: false,
+  description: null,
+  speaker: null,
+  image: null,
+  dayIds: [dayId],
+  sharedWith: [],
+});
+
 const ScheduleBoard = () => {
   const { get, post, put, del } = useFetchClient();
   const { toggleNotification } = useNotification();
@@ -83,7 +101,7 @@ const ScheduleBoard = () => {
 
   const [question, setQuestion] = React.useState<Question>();
   const [modal, setModal] = React.useState<"create" | "fill">();
-  const [opened, setOpened] = React.useState<Dragged>();
+  const [opened, setOpened] = React.useState<Dragged & { draft: CardValues }>();
   const [newEventDayId, setNewEventDayId] = React.useState<string>();
   const [dragged, setDragged] = React.useState<Dragged>();
   const [dropDayId, setDropDayId] = React.useState<string>();
@@ -270,6 +288,14 @@ const ScheduleBoard = () => {
     data: EventInput,
     dayIds?: string[]
   ): Promise<SaveResult> => {
+    if (!event.documentId) {
+      const created = await run(() =>
+        post<Board>(`${url}/events`, { dayIds: dayIds ?? event.dayIds, data })
+      );
+
+      return created ? "saved" : "failed";
+    }
+
     // Если в форме выбрали дни, вопрос «где менять» уже решён
     const scope = dayIds ? "all" : await askScope(event, dayId, "Изменить");
     if (!scope) return "cancelled";
@@ -470,7 +496,6 @@ const ScheduleBoard = () => {
                     <EventCard
                       key={event.documentId}
                       event={event}
-                      speakers={speakers}
                       onSave={(data) => saveEvent(item, data)}
                       onInvalidTime={() =>
                         toggleNotification({
@@ -478,7 +503,7 @@ const ScheduleBoard = () => {
                           message: "Время не распознано, вернули прежнее",
                         })
                       }
-                      onOpen={() => setOpened(item)}
+                      onOpen={(draft) => setOpened({ ...item, draft })}
                       onRemove={() => removeEvent(item)}
                       onDragStart={() => setDragged(item)}
                       onDragEnd={() => {
@@ -492,7 +517,14 @@ const ScheduleBoard = () => {
                 {newEventDayId === day.documentId ? (
                   <EventCard
                     defaults={newEventTime(day)}
-                    speakers={speakers}
+                    onOpen={(draft) => {
+                      setNewEventDayId(undefined);
+                      setOpened({
+                        event: blankEvent(day.documentId),
+                        dayId: day.documentId,
+                        draft,
+                      });
+                    }}
                     onDiscard={() => setNewEventDayId(undefined)}
                     onInvalidTime={() =>
                       toggleNotification({
@@ -589,6 +621,7 @@ const ScheduleBoard = () => {
       {opened && (
         <EventModal
           event={opened.event}
+          draft={opened.draft}
           days={board.days}
           dayLabel={dayLabel}
           speakers={speakers}
@@ -603,6 +636,38 @@ const ScheduleBoard = () => {
               );
 
               return data;
+            } catch (error) {
+              showError(error);
+
+              return null;
+            }
+          }}
+          onUploadImage={async (file) => {
+            try {
+              // Папки может не быть (новая база, переименовали) — тогда в корень
+              const { data: folders } = await get<{ data: { id: number }[] }>(
+                "/upload/folders",
+                {
+                  params: {
+                    filters: {
+                      name: IMAGES_FOLDER,
+                      parent: { id: { $null: true } },
+                    },
+                  },
+                }
+              );
+              const body = new FormData();
+              body.append("files", file);
+              body.append(
+                "fileInfo",
+                JSON.stringify({ folder: folders.data[0]?.id ?? null })
+              );
+
+              const {
+                data: [{ id, url: imageUrl, name }],
+              } = await post<BoardImage[]>("/upload", body);
+
+              return { id, url: imageUrl, name };
             } catch (error) {
               showError(error);
 
