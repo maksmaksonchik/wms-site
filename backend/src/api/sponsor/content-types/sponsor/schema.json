@@ -61,6 +61,21 @@
         "bronze"
       ]
     },
+    "levelsBySchool": {
+      "type": "component",
+      "conditions": {
+        "visible": {
+          "==": [
+            {
+              "var": "type"
+            },
+            "company"
+          ]
+        }
+      },
+      "component": "shared.sponsor-level",
+      "repeatable": true
+    },
     "url": {
       "type": "string",
       "conditions": {

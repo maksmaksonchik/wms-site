@@ -132,13 +132,18 @@ export class Strapi {
     });
   }
 
-  /** Спонсоры указанной школы, без schoolDocumentId — все */
+  /**
+   * Спонсоры указанной школы с их уровнем в ней. Школа считается и по связи schools,
+   * и по levelsBySchool. Без schoolDocumentId — все спонсоры с уровнем по умолчанию
+   */
   async getSponsors(schoolDocumentId?: string): Promise<SponsorsData> {
     const data = await this.getData(this.slugs.sponsors, {
       query: {
         "pagination[pageSize]": 100,
         ...(schoolDocumentId && {
-          "filters[schools][documentId][$eq]": schoolDocumentId,
+          "filters[$or][0][schools][documentId][$eq]": schoolDocumentId,
+          "filters[$or][1][levelsBySchool][school][documentId][$eq]":
+            schoolDocumentId,
         }),
       },
     });
@@ -157,7 +162,13 @@ export class Strapi {
       }
 
       if (sponsor.type === "company") {
-        result[sponsor.level].push(sponsor);
+        const schoolLevel =
+          schoolDocumentId &&
+          sponsor.levelsBySchool?.find(
+            ({ school }) => school?.documentId === schoolDocumentId
+          )?.level;
+
+        result[schoolLevel || sponsor.level].push(sponsor);
       }
     });
 

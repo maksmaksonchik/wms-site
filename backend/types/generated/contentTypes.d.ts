@@ -812,6 +812,7 @@ export interface ApiSponsorSponsor extends Struct.CollectionTypeSchema {
       ['general', 'gold', 'silver', 'bronze']
     > &
       Schema.Attribute.Required;
+    levelsBySchool: Schema.Attribute.Component<'shared.sponsor-level', true>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',

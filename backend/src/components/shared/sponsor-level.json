@@ -1,0 +1,26 @@
+{
+  "collectionName": "components_shared_sponsor_levels",
+  "info": {
+    "displayName": "Sponsor Level",
+    "description": "Уровень спонсора в конкретной школе"
+  },
+  "options": {},
+  "attributes": {
+    "school": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::school.school"
+    },
+    "level": {
+      "type": "enumeration",
+      "required": true,
+      "enum": [
+        "general",
+        "gold",
+        "silver",
+        "bronze"
+      ]
+    }
+  },
+  "config": {}
+}

@@ -1,14 +1,24 @@
 import { ThemedImage } from "./shared.types";
 import { StrapiImage } from "./shared.types";
 
+export type SponsorLevel = "bronze" | "silver" | "gold" | "general";
+
 export type CompanySponsor = {
   type: "company";
 
   /** Название компании */
   name: string;
 
-  /** Уровень спонсора */
-  level: "bronze" | "silver" | "gold" | "general";
+  /** Уровень спонсора по умолчанию */
+  level: SponsorLevel;
+
+  /** Уровни в отдельных школах, если отличаются от уровня по умолчанию */
+  levelsBySchool?:
+    | {
+        level: SponsorLevel;
+        school?: { documentId: string } | null;
+      }[]
+    | null;
 
   /** Ссылка на страницу компании */
   url?: string | null;

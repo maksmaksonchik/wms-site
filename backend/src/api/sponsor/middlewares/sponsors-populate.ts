@@ -8,6 +8,11 @@ const populate = {
       darkTheme: { fields: ["url"] },
     },
   },
+  levelsBySchool: {
+    populate: {
+      school: { fields: ["documentId"] },
+    },
+  },
 };
 
 export default (config, { strapi }: { strapi: Core.Strapi }) => {
