@@ -72,6 +72,14 @@ const DateInput = styled.input`
 
 type Dragged = { event: BoardEvent; dayId: string };
 
+type Scope = "all" | "day";
+
+type Opened = Dragged & {
+  draft: CardValues;
+  /** Где менять событие, если об этом уже спросили */
+  scope?: Scope;
+};
+
 /** Пустое событие для формы: всё введённое в ней считается изменением */
 const blankEvent = (dayId: string): BoardEvent => ({
   documentId: "",
@@ -101,7 +109,7 @@ const ScheduleBoard = () => {
 
   const [question, setQuestion] = React.useState<Question>();
   const [modal, setModal] = React.useState<"create" | "fill">();
-  const [opened, setOpened] = React.useState<Dragged & { draft: CardValues }>();
+  const [opened, setOpened] = React.useState<Opened>();
   const [newEventDayId, setNewEventDayId] = React.useState<string>();
   const [dragged, setDragged] = React.useState<Dragged>();
   const [dropDayId, setDropDayId] = React.useState<string>();
@@ -267,13 +275,13 @@ const ScheduleBoard = () => {
     event: BoardEvent,
     dayId: string,
     verb: "Изменить" | "Удалить"
-  ) => {
+  ): Promise<Scope | null> => {
     if (event.dayIds.length < 2) return "all";
 
     const day = board.days.find((d) => d.documentId === dayId)!;
     const danger = verb === "Удалить";
 
-    return ask(`${verb} «${event.title}»?`, [
+    const answer = await ask(`${verb} «${event.title}»?`, [
       {
         value: "all",
         label: `Во всех днях этого расписания (${event.dayIds.length})`,
@@ -281,10 +289,29 @@ const ScheduleBoard = () => {
       },
       { value: "day", label: `Только ${dayLabel(day)}`, danger },
     ]);
+
+    return answer as Scope | null;
+  };
+
+  /** Начатую на карточке правку повторяющегося события сначала уточняем, потом форма */
+  const openEvent = async (item: Dragged, draft: CardValues) => {
+    const { event, dayId } = item;
+    const isEdited =
+      draft.title.trim() !== event.title ||
+      draft.start !== event.start ||
+      draft.end !== event.end;
+
+    if (!isEdited || event.dayIds.length < 2) {
+      setOpened({ ...item, draft });
+      return;
+    }
+
+    const scope = await askScope(event, dayId, "Изменить");
+    if (scope) setOpened({ ...item, draft, scope });
   };
 
   const saveEvent = async (
-    { event, dayId }: Dragged,
+    { event, dayId, scope: knownScope }: Dragged & { scope?: Scope },
     data: EventInput,
     dayIds?: string[]
   ): Promise<SaveResult> => {
@@ -297,7 +324,9 @@ const ScheduleBoard = () => {
     }
 
     // Если в форме выбрали дни, вопрос «где менять» уже решён
-    const scope = dayIds ? "all" : await askScope(event, dayId, "Изменить");
+    const scope =
+      knownScope ??
+      (dayIds ? "all" : await askScope(event, dayId, "Изменить"));
     if (!scope) return "cancelled";
 
     const saved = await run(() =>
@@ -383,9 +412,14 @@ const ScheduleBoard = () => {
     }
   };
 
-  /** Новое событие по умолчанию начинается, когда кончается последнее дневное */
+  /**
+   * Новое событие по умолчанию начинается, когда кончается последнее дневное. Те, что
+   * тянутся за полночь, не считаем, иначе новое событие само оказалось бы ночным
+   */
   const newEventTime = (day: BoardDay) => {
-    const last = day.events.filter((e) => !e.isAfterMidnight).at(-1);
+    const last = day.events
+      .filter((e) => !e.isAfterMidnight && e.end > e.start)
+      .at(-1);
     const start = last?.end ?? "10:00";
 
     return { start, end: addHour(start) };
@@ -503,7 +537,7 @@ const ScheduleBoard = () => {
                           message: "Время не распознано, вернули прежнее",
                         })
                       }
-                      onOpen={(draft) => setOpened({ ...item, draft })}
+                      onOpen={(draft) => openEvent(item, draft)}
                       onRemove={() => removeEvent(item)}
                       onDragStart={() => setDragged(item)}
                       onDragEnd={() => {
@@ -622,6 +656,7 @@ const ScheduleBoard = () => {
         <EventModal
           event={opened.event}
           draft={opened.draft}
+          onlyDayId={opened.scope === "day" ? opened.dayId : undefined}
           days={board.days}
           dayLabel={dayLabel}
           speakers={speakers}
