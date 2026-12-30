@@ -41,6 +41,8 @@ type Props = {
   event: BoardEvent;
   /** Что уже ввели на карточке */
   draft: CardValues;
+  /** Меняем повторяющееся событие только в этом дне, в остальных оно остаётся прежним */
+  onlyDayId?: string;
   days: BoardDay[];
   dayLabel: (day: BoardDay) => string;
   speakers: BoardSpeaker[];
@@ -160,6 +162,7 @@ const SpeakerField = ({
 export const EventModal = ({
   event,
   draft,
+  onlyDayId,
   days,
   dayLabel,
   speakers,
@@ -181,7 +184,8 @@ export const EventModal = ({
     speaker: event.speaker?.documentId ?? "",
   });
   const [image, setImage] = React.useState(event.image);
-  const [dayIds, setDayIds] = React.useState(event.dayIds);
+  const initialDayIds = onlyDayId ? [onlyDayId] : event.dayIds;
+  const [dayIds, setDayIds] = React.useState(initialDayIds);
   const [isPickingImage, setIsPickingImage] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
   const [isUploading, setIsUploading] = React.useState(false);
@@ -216,7 +220,7 @@ export const EventModal = ({
   }
   if (image?.id !== event.image?.id) data.image = image?.id ?? null;
 
-  const daysChanged = [...dayIds].sort().join() !== [...event.dayIds].sort().join();
+  const daysChanged = [...dayIds].sort().join() !== [...initialDayIds].sort().join();
   const isDirty = daysChanged || Object.keys(data).length > 0;
 
   const save = async () => {
@@ -260,7 +264,11 @@ export const EventModal = ({
       >
         <Modal.Header closeLabel="Закрыть">
           <Modal.Title>
-            {event.documentId ? "Событие" : "Новое событие"}
+            {!event.documentId
+              ? "Новое событие"
+              : onlyDayId
+                ? `Событие, только ${dayLabel(days.find((d) => d.documentId === onlyDayId)!)}`
+                : "Событие"}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
@@ -408,6 +416,12 @@ export const EventModal = ({
                   <Checkbox
                     key={day.documentId}
                     checked={dayIds.includes(day.documentId)}
+                    // Там стоит исходное событие, копия рядом с ним была бы дубликатом
+                    disabled={Boolean(
+                      onlyDayId &&
+                        day.documentId !== onlyDayId &&
+                        event.dayIds.includes(day.documentId)
+                    )}
                     onCheckedChange={(checked: boolean | "indeterminate") =>
                       setDayIds((ids) =>
                         checked === true

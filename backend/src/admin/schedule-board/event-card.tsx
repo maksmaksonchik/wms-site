@@ -20,7 +20,7 @@ type Props = {
   onDiscard?: () => void;
   onInvalidTime: () => void;
   /** Открыть все поля. Несохранённое с карточки переходит в форму */
-  onOpen: (values: CardValues) => void;
+  onOpen: (values: CardValues) => void | Promise<void>;
   onRemove?: () => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;
@@ -163,7 +163,13 @@ export const EventCard = ({
     if (isSaving.current) return;
 
     const title = values.title.trim();
-    if (!title) return reset();
+    if (!title) {
+      // В новой карточке уже выставили время — не выбрасываем её, закрыть можно по Esc
+      const isTouched =
+        values.start !== initial.start || values.end !== initial.end;
+
+      return !event && isTouched ? undefined : reset();
+    }
 
     const start = parseTime(values.start);
     const end = parseTime(values.end);
@@ -186,15 +192,19 @@ export const EventCard = ({
 
     isSaving.current = true;
     const result = await onSave(data);
-    isSaving.current = false;
+    // Сохранённая новая карточка сейчас исчезнет, второй раз сохранять её нельзя
+    if (event || result !== "saved") isSaving.current = false;
     if (result === "cancelled") reset();
   };
 
-  const open = () => {
+  const open = async () => {
     // Дальше правку ведёт форма, карточка сама сохранять её уже не должна
-    if (event) reset();
-    else isSaving.current = true;
-    onOpen(values);
+    isSaving.current = true;
+    await onOpen(values);
+    if (!event) return;
+
+    reset();
+    isSaving.current = false;
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -217,6 +227,9 @@ export const EventCard = ({
       data-testid={event ? "event-card" : "new-event-card"}
       onKeyDown={onKeyDown}
       onBlur={(e: React.FocusEvent<HTMLElement>) => {
+        // Ушли на другую вкладку или в другое окно: поле остаётся активным, и после
+        // возвращения можно печатать дальше. Это не конец правки
+        if (e.currentTarget.contains(document.activeElement)) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit();
       }}
     >
